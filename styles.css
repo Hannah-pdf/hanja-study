@@ -565,7 +565,7 @@ a.wrow{color:var(--text)}
 .flash .back .golink{margin-top:14px}
 
 /* ── 한자 ── */
-:root{--hz:"Noto Serif KR","Noto Serif CJK KR","AppleMyungjo","Batang",serif}
+:root{--hz:"HanjaSerif","Noto Serif KR","Noto Serif CJK KR","AppleMyungjo","Batang",serif}
 .hz,.hz-s{font-family:var(--hz);font-weight:600}
 .lvpick{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 12px;margin:0 -2px 4px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .lvpick::-webkit-scrollbar{display:none}
@@ -586,3 +586,13 @@ a.wrow{color:var(--text)}
 .hrow .t small{font-size:13px;color:var(--text3);margin-top:2px}
 .wrow b.hz{font-size:28px}
 .hrow .spk{flex:0 0 auto}
+
+@font-face{font-family:"HanjaSerif";src:url("hanja-serif.woff2") format("woff2");font-weight:400 700;font-display:swap}
+.prompt .multi{display:block;margin-top:8px;font-size:13px;color:var(--text3)}
+.lvprog .lvp{display:flex;align-items:center;gap:12px;padding:11px 16px;color:var(--text);text-decoration:none;position:relative}
+.lvprog .lvp+.lvp::before{content:"";position:absolute;top:0;left:16px;right:0;border-top:.5px solid var(--sep)}
+.lvprog b{width:46px;font-size:15px}
+.lvprog .bar{flex:1;height:8px;border-radius:4px;background:var(--fill);position:relative;overflow:hidden}
+.lvprog .bar i{position:absolute;left:0;top:0;bottom:0;border-radius:4px}
+.lvprog .bar i.s{background:#0a84ff55}.lvprog .bar i.m{background:#34c759}
+.lvprog em{font-style:normal;font-size:13px;color:var(--text3);width:56px;text-align:right}

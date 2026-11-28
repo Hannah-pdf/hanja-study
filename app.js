@@ -4,7 +4,8 @@ const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app'), nav = $('#nav');
 const LV = window.LEVELS;
 /* 한 글자: { h 한자, s 대표음, m 대표훈, hm 전체 훈음, lv 급수번호, r 부수, st 총획 } */
-const ALL = window.HANJA.map(([h, s, m, hm, lv, r, st]) => ({ h, s, m, hm, lv, r, st }));
+/* rd: 모든 훈음 목록 (金 → ['쇠 금', '성(姓) 김']) — 두 번째 훈음도 시험에 나오도록 */
+const ALL = window.HANJA.map(([h, s, m, hm, lv, r, st]) => ({ h, s, m, hm, lv, r, st, rd: hm.split(' / ') }));
 const BY = Object.fromEntries(ALL.map(c => [c.h, c]));
 const LV_COUNT = LV.map((_, i) => ALL.filter(c => c.lv === i).length);
 const cum = i => LV_COUNT.slice(0, i + 1).reduce((a, b) => a + b, 0);
@@ -147,6 +148,11 @@ function home() {
       <a class="btn-plain" href="#/study">카드로 먼저 보기</a>` : ''}
     </section>
 
+    <div class="sec-h">급수별 진도 <span class="sec-sub">파랑 배운 한자 · 초록 장기 기억</span></div>
+    <div class="group-list lvprog">${LV.map((l, i) => { if (i > tg) return ''; const cs = ALL.filter(c => c.lv === i), S = srs();
+      const seen = cs.filter(c => S[c.h]).length, mst = cs.filter(c => S[c.h] && S[c.h].box >= 3).length;
+      return `<a class="lvp" href="#/cards/${i}"><b>${l}</b><span class="bar"><i class="s" style="width:${seen / cs.length * 100}%"></i><i class="m" style="width:${mst / cs.length * 100}%"></i></span><em>${seen}/${cs.length}</em></a>`; }).join('')}</div>
+
     <div class="sec-h">공부하기</div>
     <div class="group-list">
       <a class="row" href="#/cards/${tg}"><span class="ic sf" style="background:#5856d6">${svgIcon('card')}</span><span class="t"><b>급수별 카드</b><small>한자를 보고 훈음 떠올리기 · 알아요/몰라요</small></span>${chev}</a>
@@ -182,14 +188,16 @@ function cardDeck(chars) {
       fc.classList.remove('flip');
       if (!list.length) { $('#ff').textContent = '🎉'; $('#fb').textContent = '모두 외웠어요'; $('#fx').textContent = '"모르는 것만"을 끄면 전체를 다시 볼 수 있어요'; $('#fsrc').textContent = ''; $('#cnt').textContent = '0자 남음'; return; }
       const c = list[i % list.length];
-      setTimeout(() => { $('#ff').textContent = c.h; $('#fb').textContent = c.hm; $('#fx').textContent = `부수 ${c.r} · 총 ${c.st}획`; sp.dataset.say = c.hm.replace(/\//g, ','); $('#fsrc').textContent = LV[c.lv] + (known.has(c.h) ? ' · 외움' : ''); }, 120);
+      setTimeout(() => { if (!$('#ff')) return; $('#ff').textContent = c.h; $('#fb').textContent = c.hm; $('#fx').textContent = `부수 ${c.r} · 총 ${c.st}획`; sp.dataset.say = c.hm.replace(/\//g, ','); $('#fsrc').textContent = LV[c.lv] + (known.has(c.h) ? ' · 외움' : ''); }, 120);
       $('#cnt').textContent = `${(i % list.length) + 1} / ${list.length}`;
     };
     fc.onclick = () => fc.classList.toggle('flip');
     sp.onclick = e => { e.stopPropagation(); speak(sp.dataset.say); };
     const save = () => store.set('hj.known', [...known]);
-    $('#yes').onclick = () => { if (!list.length) return; known.add(list[i % list.length].h); save(); if (only) list.splice(i % list.length, 1); else i++; show(); };
-    $('#no').onclick = () => { if (!list.length) return; known.delete(list[i % list.length].h); save(); i++; show(); };
+    /* 카드에서 알아요/몰라요도 복습 일정에 반영 (같은 글자는 하루 한 번만) */
+    const sync = (h, ok) => { const k = 'hj.cardDay', m = store.get(k, {}), t = dkey(); if (m[h] === t) return; m[h] = t; store.set(k, m); srsUpdate(ok ? [h] : [], ok ? [] : [h]); };
+    $('#yes').onclick = () => { if (!list.length) return; known.add(list[i % list.length].h); save(); sync(list[i % list.length].h, true); if (only) list.splice(i % list.length, 1); else i++; show(); };
+    $('#no').onclick = () => { if (!list.length) return; known.delete(list[i % list.length].h); save(); sync(list[i % list.length].h, false); i++; show(); };
     $('#shuf').onclick = () => { shuffle(list); i = 0; show(); };
     $('#ou').onchange = e => { only = e.target.checked; store.set('hj.onlyUnknown', only); list = only ? chars.filter(c => !known.has(c.h)) : chars.slice(); i = 0; show(); };
     let sx = 0; fc.addEventListener('touchstart', e => sx = e.touches[0].clientX, { passive: true });
@@ -240,17 +248,27 @@ function list(lv) {
 
 /* ── 테스트 ── */
 /* 문제 유형: ① 한자 → 훈음  ② 훈음 → 한자 (3문제마다 1번). 오답은 같은 급수 근처에서, 같은 음이 섞이면 더 헷갈리게 */
+/* 문제 유형: ① 한자 → 훈음  ② 훈음 → 한자 (3문제마다 1번)
+   훈음이 여러 개인 글자(金: 쇠 금 / 성 김)는 매번 그중 하나를 골라 출제
+   오답 보기: 모양이 비슷한 글자(같은 부수·비슷한 획수) 1 + 음이 같은 글자 1 + 같은 급수 근처 1 */
+const sound = r => r.trim().split(' ').pop();
+const lookAlike = (c, x) => x.r === c.r && Math.abs(x.st - c.st) <= 2;
 function makeQs(hs) {
   const P = pool();
   return shuffle(hs.map(h => BY[h]).filter(Boolean)).map((c, k) => {
     const rev = k % 3 === 2;
-    const cand = P.filter(x => x.h !== c.h && hm1(x) !== hm1(c) && x.m !== c.m);
-    const sameSound = shuffle(cand.filter(x => x.s === c.s)).slice(0, 1);
-    const near = shuffle(cand.filter(x => Math.abs(x.lv - c.lv) <= 1 && !sameSound.includes(x)));
-    const rest = shuffle(cand.filter(x => !sameSound.includes(x) && !near.includes(x)));
-    const others = [...sameSound, ...near, ...rest].slice(0, 3);
-    const opts = shuffle([c, ...others]);
-    return { c, rev, opts, ans: opts.indexOf(c) };
+    const ri = Math.floor(Math.random() * c.rd.length), rd = c.rd[ri];
+    const cand = P.filter(x => x.h !== c.h && !x.rd.includes(rd));
+    const pick = (arr, used) => shuffle(arr.filter(x => !used.includes(x)))[0];
+    const used = [];
+    const add = x => { if (x) used.push(x); };
+    add(pick(cand.filter(x => lookAlike(c, x)), used));
+    add(pick(cand.filter(x => x.rd.some(r => sound(r) === sound(rd))), used));
+    add(pick(cand.filter(x => lookAlike(c, x)), used));
+    while (used.length < 3) add(pick(cand.filter(x => Math.abs(x.lv - c.lv) <= 1), used) || pick(cand, used));
+    const others = used.slice(0, 3).map(x => ({ x, t: x.rd[Math.floor(Math.random() * x.rd.length)] }));
+    const opts = shuffle([{ x: c, t: rd }, ...others]);
+    return { c, rd, rev, opts, ans: opts.findIndex(o => o.x === c) };
   });
 }
 function testRun(only) {
@@ -267,8 +285,8 @@ function testRun(only) {
     $('#tprog').textContent = `${i + 1}/${Q.length}`;
     $('#tfill').style.width = `${(i / Q.length) * 100}%`;
     $('#tq').innerHTML = `
-      <div class="prompt"><small>${q.rev ? '이 훈음의 한자는?' : '이 한자의 훈음은?'}</small><p class="${q.rev ? 'pmean' : 'pword hz'}">${esc(q.rev ? hm1(q.c) : q.c.h)}</p></div>
-      <div class="choice ${q.rev ? 'hzc' : ''}">${q.opts.map((o, k) => `<button class="ch" data-k="${k}" type="button"><span>${esc(q.rev ? o.h : hm1(o))}</span><i></i></button>`).join('')}</div>
+      <div class="prompt"><small>${q.rev ? '이 훈음의 한자는?' : '이 한자의 훈음은?'}</small><p class="${q.rev ? 'pmean' : 'pword hz'}">${esc(q.rev ? q.rd : q.c.h)}</p>${!q.rev && q.c.rd.length > 1 ? '<span class="multi">훈음이 여러 개인 한자 · 그중 하나를 고르세요</span>' : ''}</div>
+      <div class="choice ${q.rev ? 'hzc' : ''}">${q.opts.map((o, k) => `<button class="ch" data-k="${k}" type="button"><span>${esc(q.rev ? o.x.h : o.t)}</span><i></i></button>`).join('')}</div>
       <div class="sheet" id="sheet"></div>`;
     $('#tq').classList.remove('done');
     document.querySelectorAll('.ch').forEach(b => b.onclick = () => {
@@ -282,7 +300,7 @@ function testRun(only) {
       if (ok) setTimeout(next, 600);
       else {
         const sh = $('#sheet'), c = q.c;
-        sh.innerHTML = `<div class="sh-in"><p class="sh-t">정답</p><p class="sh-w"><b class="hz">${c.h}</b> ${esc(c.hm)} ${spk(c.hm.replace(/\//g, ','))}</p><p class="sh-s">${LV[c.lv]} · 부수 ${c.r} · ${c.st}획</p><button class="btn-primary" id="nx" type="button">계속</button></div>`;
+        sh.innerHTML = `<div class="sh-in"><p class="sh-t">정답</p><p class="sh-w"><b class="hz">${c.h}</b> ${esc(q.rd)}${c.rd.length > 1 ? ` <span class="mute">(전체: ${esc(c.hm)})</span>` : ''} ${spk(c.hm.replace(/\//g, ','))}</p><p class="sh-s">${LV[c.lv]} · 부수 ${c.r} · ${c.st}획</p><button class="btn-primary" id="nx" type="button">계속</button></div>`;
         bindSpk(sh);
         requestAnimationFrame(() => sh.classList.add('up'));
         $('#nx').onclick = next;

@@ -1,7 +1,7 @@
 // 오프라인에서도 열리도록 캐시. 내용을 고치면 VERSION 숫자를 올리세요.
-const VERSION = 'hj-v1';
-const FILES = ['./', 'index.html', 'styles.css?v=1', 'data.js?v=1', 'app.js?v=1', 'manifest.webmanifest',
-  'apple-touch-icon.png', 'icon-192.png', 'icon-512.png'];
+const VERSION = 'hj-v2';
+const FILES = ['./', 'index.html', 'styles.css?v=2', 'data.js?v=1', 'app.js?v=2', 'manifest.webmanifest',
+  'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'hanja-serif.woff2'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
